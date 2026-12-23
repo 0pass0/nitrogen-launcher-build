@@ -1,0 +1,67 @@
+# Nitrogen engine spike. Built inside the Gecko tree by CI or a Codespace, which
+# copies this directory to <gecko>/nitrogen-spike. Not verified until a build runs.
+# TODO(spike): confirm GeckoProgram linkage and library names against the build.
+
+with Files("**"):
+    BUG_COMPONENT = ("Nitrogen", "Engine spike")
+
+if CONFIG["OS_TARGET"] == "WINNT":
+    UNIFIED_SOURCES += ["nitrogen-spike.cpp"]
+    DEFINES["UNICODE"] = True
+    DEFINES["_UNICODE"] = True
+    LOCAL_INCLUDES += ["/toolkit/xre"]
+    # The launcher initialises the Windows sandbox broker before handing over to
+    # Gecko, which refuses to start content processes it cannot sandbox. That
+    # needs the same library browser/app/moz.build links for firefox.exe.
+    if CONFIG["MOZ_SANDBOX"]:
+        USE_LIBS += ["sandbox_s"]
+        # sandbox_s brings in the Chromium sandbox, whose Windows imports the
+        # launcher has to satisfy itself. browser/app/moz.build links the same
+        # set for firefox.exe; delayimp supplies __HrLoadAllImportsForDll, which
+        # the sandbox's delay-loaded DLL handling calls.
+        OS_LIBS += [
+            "advapi32",
+            "delayimp",
+            "ntdll",
+            "shell32",
+            "user32",
+            "uuid",
+            "version",
+            "winmm",
+        ]
+        DELAYLOAD_DLLS += [
+            "advapi32.dll",
+            "ole32.dll",
+            "oleaut32.dll",
+            "rpcrt4.dll",
+            "shell32.dll",
+            "user32.dll",
+            "usp10.dll",
+            "version.dll",
+            "winmm.dll",
+        ]
+    # A Windows GUI program has to name its entry point: nsWindowsWMain.cpp
+    # provides wmain, while the GUI CRT startup looks for WinMain and fails to
+    # link without this. browser/app/moz.build does the same.
+    WIN32_EXE_LDFLAGS += ["-ENTRY:wmainCRTStartup"]
+    # Without a subsystem the linker produces a console exe, so launching the
+    # browser opens a black terminal window beside it. mozbuild's WINCONSOLE
+    # switch writes to WIN32_EXE_LDFLAGS after the emitter has copied that
+    # variable out of the moz.build context, so it never reaches this program's
+    # link line (verified by configuring and reading backend.mk). LDFLAGS does
+    # reach it, and comes after WIN32_EXE_LDFLAGS on the link line.
+    # Debug and ASan builds keep the console so their output has somewhere to go.
+    if not (CONFIG["MOZ_ASAN"] or CONFIG["MOZ_DEBUG"]):
+        LDFLAGS += ["-SUBSYSTEM:WINDOWS,10.0"]
+else:
+    UNIFIED_SOURCES += ["nitrogen-spike-gtk.cpp"]
+    CXXFLAGS += CONFIG["MOZ_GTK3_CFLAGS"]
+    OS_LIBS += CONFIG["MOZ_GTK3_LIBS"]
+
+LOCAL_INCLUDES += ["!/build", "/xpcom/build"]
+
+GeckoProgram("nitrogen", linkage="standalone")
+
+CONFIGURE_SUBST_FILES += ["installer/Makefile"]
+
+DIRS += ["installer"]

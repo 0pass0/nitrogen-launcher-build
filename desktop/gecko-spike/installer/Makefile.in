@@ -1,0 +1,24 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Packaging for Nitrogen. Modeled on browser/installer/Makefile.in.
+# No package manifest yet, so the packager works from the whole dist folder.
+# NOT VERIFIED: the output folder and omni.ja location are unconfirmed until a build runs.
+
+STANDALONE_MAKEFILE := 1
+
+include $(topsrcdir)/config/rules.mk
+
+MOZ_PKG_FATAL_WARNINGS = 0
+
+
+include $(topsrcdir)/toolkit/mozapps/installer/packager.mk
+
+
+# packager.mk also runs "make -C windows" (the NSIS installer step used by Firefox)
+# when a Windows package is a ZIP. Nitrogen has no windows/ folder, so that step
+# fails after the ZIP is already written. make-package is redefined here to run the
+# same internal steps without that call. Recipe lines must start with a tab.
+make-package: FORCE
+	$(MAKE) make-package-internal

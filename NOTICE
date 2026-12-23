@@ -1,0 +1,26 @@
+Nitrogen Browser
+================
+
+Required Notice: Copyright 2026 0pass0 (https://github.com/0pass0)
+
+Nitrogen-authored source is licensed under the PolyForm Shield License 1.0.0.
+See LICENSE for the terms and LICENSES.md for the file-by-file map.
+
+Files derived from, or modelled on, Mozilla code remain under the Mozilla Public
+License 2.0 and are listed in LICENSES.md. They are not relicensed by LICENSE.
+
+This product includes software developed by the Mozilla Foundation and
+contributors (Gecko, and GeckoView in the Android application), used under the
+Mozilla Public License 2.0. Source for the Mozilla components, and for the
+modifications Nitrogen makes to them, is available as described in LICENSES.md.
+
+Bundled third-party components:
+
+  JSZip 3.10.1            MIT or GPL-3.0 (used under MIT)
+  SheetJS xlsx 0.18.5     Apache-2.0
+
+Their licence texts ship beside them in desktop/extension/vendor/.
+
+Nitrogen is an independent project. It is not affiliated with, sponsored by, or
+endorsed by Mozilla. Mozilla, Firefox and Gecko are trademarks of the Mozilla
+Foundation.
