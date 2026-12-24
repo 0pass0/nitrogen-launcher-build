@@ -1,0 +1,80 @@
+name: Nitrogen Windows launcher build
+
+# Builds nitrogen.exe from desktop/gecko-spike on this branch. The engine work
+# moved here from desktop/gecko, so the main-branch workflow no longer applies:
+# it looks for mozconfig and an overlay script that no longer exist.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: nitrogen-windows-spike
+  cancel-in-progress: true
+
+jobs:
+  windows-x86_64:
+    runs-on: windows-latest
+    timeout-minutes: 240
+
+    steps:
+      - name: Checkout Nitrogen
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Cache MozillaBuild installer
+        id: mozillabuild-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/MozillaBuildSetup-Latest.exe
+          key: windows-mozillabuild-latest
+
+      - name: Download MozillaBuild when the cache misses
+        if: steps.mozillabuild-cache.outputs.cache-hit != 'true'
+        shell: powershell
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "MozillaBuildSetup-Latest.exe"
+          $url = "https://ftp.mozilla.org/pub/mozilla/libraries/win32/MozillaBuildSetup-Latest.exe"
+          & curl.exe -fL --retry 8 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 900 $url -o $installer
+          if ($LASTEXITCODE -ne 0) { throw "MozillaBuild download failed" }
+
+      - name: Install MozillaBuild
+        shell: powershell
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "MozillaBuildSetup-Latest.exe"
+          Start-Process -FilePath $installer -ArgumentList "/S", "/D=C:\mozilla-build" -Wait
+          if (-not (Test-Path "C:\mozilla-build\start-shell.bat")) { throw "MozillaBuild install failed" }
+
+      - name: Cache Gecko checkout
+        uses: actions/cache@v4
+        with:
+          path: gecko
+          key: windows-spike-gecko-5836a062726f715fda621338a17b51aff30d0a8c
+
+      - name: Build the launcher
+        shell: powershell
+        run: |
+          # MozillaBuild's tools have to be on PATH: mach calls make, sed and the
+          # rest out of the MSYS tree, and fails confusingly without them.
+          $env:MOZILLABUILD = "C:\mozilla-build"
+          $env:PATH = "C:\mozilla-build\bin;C:\mozilla-build\msys\bin;C:\mozilla-build\python3;$env:PATH"
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\gecko-spike\ci\build-spike-windows.ps1 -LauncherOnly
+          if ($LASTEXITCODE -ne 0) { throw "Launcher build failed with exit code $LASTEXITCODE" }
+
+      - name: Report the DPI line from the launcher log
+        if: always()
+        shell: powershell
+        run: |
+          $log = Get-ChildItem -Recurse -Filter "launch.log" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($log) { Get-Content $log.FullName -Tail 40 } else { Write-Host "no launch.log: the launcher was built but not run" }
+
+      - name: Upload the launcher
+        uses: actions/upload-artifact@v4
+        with:
+          name: nitrogen-launcher-x86_64
+          path: artifacts/nitrogen.exe
+          if-no-files-found: error

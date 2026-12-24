@@ -130,8 +130,44 @@ static void FreeAllocStrings(int argc, char** argv) {
   delete[] argv;
 }
 
+// A window drawn at 96 DPI and then stretched to the real scale is blurry
+// everywhere at once, and that is what a manifest that Windows does not apply
+// looks like. This asks for per-monitor awareness directly, before any window
+// exists, and falls back through the older APIs for older systems. A failure
+// here is not fatal: it means the process is already aware, which is the
+// outcome we want.
+static void EnsureDpiAwareness() {
+  HMODULE user32 = LoadLibraryW(L"user32.dll");
+  if (!user32) {
+    WMainLog("dpi: user32 unavailable");
+    return;
+  }
+  typedef BOOL(WINAPI * SetContext)(HANDLE);
+  auto setContext =
+      reinterpret_cast<SetContext>(GetProcAddress(user32, "SetProcessDpiAwarenessContext"));
+  if (setContext && setContext(reinterpret_cast<HANDLE>(-4))) {
+    WMainLog("dpi: per-monitor v2");
+    return;
+  }
+  typedef BOOL(WINAPI * SetAwareness)(int);
+  auto setAwareness =
+      reinterpret_cast<SetAwareness>(GetProcAddress(user32, "SetProcessDpiAwareness"));
+  if (setAwareness && setAwareness(2)) {
+    WMainLog("dpi: per-monitor");
+    return;
+  }
+  typedef BOOL(WINAPI * SetLegacy)(void);
+  auto setLegacy = reinterpret_cast<SetLegacy>(GetProcAddress(user32, "SetProcessDPIAware"));
+  if (setLegacy && setLegacy()) {
+    WMainLog("dpi: system aware");
+    return;
+  }
+  WMainLog("dpi: already set by the manifest, or refused");
+}
+
 int wmain(int argc, WCHAR** argv) {
   WMainLog("wmain: start");
+  EnsureDpiAwareness();
   SanitizeEnvironmentVariables();
   SetDllDirectoryW(L"");
   WMainLog("wmain: sanitize and dll directory done");
